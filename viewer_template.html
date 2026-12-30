@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bypass V2 측정 지그 (3D)</title>
+<style>
+html,body{margin:0;height:100%;font-family:"Malgun Gothic",system-ui,sans-serif;background:#f4f5f7;color:#222}
+#bar{position:fixed;top:0;left:0;right:0;padding:10px 14px;background:#ffffffee;border-bottom:1px solid #ddd;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:2}
+#bar b{margin-right:8px}
+button{font:inherit;padding:6px 12px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}
+button.on{background:#2f4f8f;color:#fff;border-color:#2f4f8f}
+#note{position:fixed;left:14px;bottom:12px;right:14px;font-size:14px;line-height:1.5;background:#ffffffdd;padding:8px 12px;border-radius:8px;z-index:2}
+canvas{display:block}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<div id="bar"><b>bypass V2 측정 지그</b>
+<button data-s="0" class="on">조립한 모습</button><button data-s="1">분해</button><button data-s="2">핀과 기판만</button><button data-s="3">밑에서 본 전극</button>
+<span style="font-size:13px;color:#666">끌기 = 돌리기 · 휠 = 확대 · 오른쪽 끌기 = 옮기기</span></div>
+<div id="note"></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+const B = /*DATA*/{};
+const L = /*LABELS*/{};
+const COL = {pcb:0x2e7d4f, terms:0xc9a227, switch:0x555b66, pins:0xd9a520, body:0xb9c0c9, ag:0xe8eaee, tco:0x6fb7d9, glass:0xbfe3f2, aperture:0x8d949e, lid:0x4a4f5a, screws:0x9aa0a8};
+const EXPL = {pcb:-16, terms:-16, switch:-16, pins:-8, body:0, ag:14, tco:14, glass:14, aperture:24, lid:34, screws:44};
+const SHOW = [
+ k => true,
+ k => true,
+ k => !['body','lid','screws','aperture'].includes(k),
+ k => ['pins','ag','tco','glass'].includes(k)];
+const NOTE = [
+ '조립한 모습. 빛은 위에서 들어옴. 기판은 유리가 위, 막이 아래로 가게 포켓에 넣고, 그 위에 aperture 판(Ø3 구멍 4개)과 뚜껑(창 21 × 21 mm)을 얹어 나사 4개로 누름. 앞쪽 PCB에 단자 5개(N0 · N1 · N2 · N3 · B)와 BP 토글 스위치(B–N3 연결). 몸체 · 뚜껑 · PCB 크기와 핀 길이는 임시로 잡은 값이고, 핀 · aperture 자리만 V2 발주안 좌표 그대로임.',
+ '분해. 아래부터 PCB(단자 · 토글) → 스프링 핀 5개 → 몸체(포켓, 핀 구멍 5개, 셀 자리는 0.5 mm 파여 있어 막이 바닥에 안 닿음) → 기판(2.2 t) → aperture 판(0.2 t, 왼쪽 아래 모서리가 잘린 쪽이 방향 표시) → 뚜껑 → 나사.',
+ '핀과 기판만. 위(유리 쪽)에서 보면 도면과 좌우가 반대. 스프링 핀 5개가 밑에서 Ag 패드를 누름: 위쪽 줄 N0 · N1 · N2, 왼쪽 유리 띠에 N3 · B. PIN1 = N0–N1, PIN2 = N1–N2, PIN3 = N2–N3, NIP = B–N2. 토글을 닫으면 B와 N3가 이어져 NIP가 PIN3에 병렬로 붙음.',
+ '밑에서 본 전극. 돌려서 아래에서 보면 발주 도면(막 쪽에서 본 그림)과 같은 방향. 은색 = Ag 조각 5개, 하늘색 = 투명전극 띠 3개, 노란 점 = 핀이 닿는 자리.'];
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf4f5f7);
+const cam = new THREE.PerspectiveCamera(35, innerWidth/innerHeight, 1, 3000); cam.up.set(0,0,1);
+const ren = new THREE.WebGLRenderer({antialias:true}); ren.setPixelRatio(devicePixelRatio); ren.setSize(innerWidth, innerHeight); document.body.appendChild(ren.domElement);
+const ctl = new OrbitControls(cam, ren.domElement);
+function view(px,py,pz,tz){ const k = Math.max(1, 1.25/(innerWidth/innerHeight)); ctl.target.set(12.5,6,tz); cam.position.set(12.5+px*k, 6+py*k, tz+pz*k); ctl.update(); }
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a0, 1.1));
+const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(-60,-80,120); scene.add(dl);
+const dl2 = new THREE.DirectionalLight(0xffffff, 0.7); dl2.position.set(80,60,-90); scene.add(dl2);
+const loader = new STLLoader(); const M = {};
+for (const k in B) {
+  const bin = Uint8Array.from(atob(B[k]), c => c.charCodeAt(0)).buffer;
+  const g = loader.parse(bin); g.computeVertexNormals();
+  const metal = ['pins','terms','ag','aperture','screws'].includes(k);
+  const mat = new THREE.MeshStandardMaterial({color: COL[k], metalness: metal ? 0.6 : 0.05, roughness: metal ? 0.4 : 0.75, flatShading: true, side: THREE.DoubleSide});
+  if (k === 'glass') { mat.transparent = true; mat.opacity = 0.22; mat.depthWrite = false; }
+  if (k === 'tco') { mat.transparent = true; mat.opacity = 0.55; mat.depthWrite = false; }
+  M[k] = new THREE.Mesh(g, mat); scene.add(M[k]);
+}
+function label(text, color){
+  const c = document.createElement('canvas'); const x = c.getContext('2d'); const f = 44;
+  x.font = 'bold '+f+'px "Malgun Gothic",sans-serif'; const w = Math.ceil(x.measureText(text).width)+24; c.width = w; c.height = f+20;
+  x.font = 'bold '+f+'px "Malgun Gothic",sans-serif'; x.fillStyle = '#ffffffe6'; x.fillRect(0,0,w,c.height);
+  x.fillStyle = color; x.textBaseline = 'middle'; x.fillText(text, 12, c.height/2+2);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: new THREE.CanvasTexture(c), depthTest:false}));
+  s.scale.set(w/c.height*2.6, 2.6, 1); s.renderOrder = 10; scene.add(s); return s;
+}
+const LAB = [];  // {s, pos, part, steps}
+for (const k in L.terms) LAB.push({s:label(k,'#8a6500'), pos:[L.terms[k][0], L.terms[k][1], -L.floor+11.5], part:'terms', steps:[0,1,2]});
+LAB.push({s:label('BP 토글 (B–N3)','#333'), pos:[L.sw[0], L.sw[1]-9, -L.floor+9], part:'switch', steps:[0,1,2]});
+for (const k in L.cells) LAB.push({s:label(k, k==='NIP' ? '#b03030' : '#1f4f9f'), pos:[L.cells[k][0], L.cells[k][1], 2.2+3.2], part:'glass', steps:[0,1,2]});
+for (const k in L.pins) LAB.push({s:label(k,'#8a6500'), pos:[L.pins[k][0] + (k==='N3'||k==='B' ? -3.5 : 0), L.pins[k][1] + (k==='N3'||k==='B' ? 0 : 3.2), 0], part:'glass', steps:[2]});
+for (const k in L.pins) LAB.push({s:label(k,'#8a6500'), pos:[L.pins[k][0] + (k==='N3'||k==='B' ? -3.5 : 0), L.pins[k][1] + (k==='N3'||k==='B' ? 0 : 3.2), -1.5], part:'glass', steps:[3]});
+for (const k in L.cells) LAB.push({s:label(k, k==='NIP' ? '#b03030' : '#1f4f9f'), pos:[L.cells[k][0], L.cells[k][1], -1.5], part:'glass', steps:[3]});
+function step(s){
+  for (const k in M) { M[k].visible = SHOW[s](k); M[k].position.z = s === 1 ? EXPL[k] : 0; }
+  for (const l of LAB) { l.s.visible = l.steps.includes(s); l.s.position.set(l.pos[0], l.pos[1], l.pos[2] + (s === 1 ? EXPL[l.part] : 0)); }
+  if (s === 0) view(-70,-105,85,0); if (s === 1) view(-110,-165,95,12); if (s === 2) view(-45,-80,75,0); if (s === 3) view(0,8,-85,0);
+  document.getElementById('note').textContent = NOTE[s];
+  document.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.s === s));
+}
+document.querySelectorAll('button').forEach(b => b.onclick = () => step(+b.dataset.s));
+step(+(new URLSearchParams(location.search).get('s') || 0));
+addEventListener('resize', () => { cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
+(function loop(){ requestAnimationFrame(loop); ren.render(scene, cam); })();
+</script></body></html>
