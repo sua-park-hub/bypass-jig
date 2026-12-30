@@ -1,82 +1,218 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bypass V2 측정 지그 (3D)</title>
+<title>bypass V2 측정 지그 — 3D</title>
 <style>
-html,body{margin:0;height:100%;font-family:"Malgun Gothic",system-ui,sans-serif;background:#f4f5f7;color:#222}
-#bar{position:fixed;top:0;left:0;right:0;padding:10px 14px;background:#ffffffee;border-bottom:1px solid #ddd;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:2}
-#bar b{margin-right:8px}
-button{font:inherit;padding:6px 12px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}
-button.on{background:#2f4f8f;color:#fff;border-color:#2f4f8f}
-#note{position:fixed;left:14px;bottom:12px;right:14px;font-size:14px;line-height:1.5;background:#ffffffdd;padding:8px 12px;border-radius:8px;z-index:2}
-canvas{display:block}
+html,body{margin:0;height:100%;background:#eef0f2;font-family:Arial,"Malgun Gothic",sans-serif;color:#222;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#top{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:4px;padding:6px;background:rgba(255,255,255,.92);border-bottom:1px solid #ccc;z-index:3;align-items:center}
+#top .t{font:bold 14px Arial,"Malgun Gothic";margin-right:6px}
+#top .s{font-size:12px;color:#666;margin:0 4px 0 8px}
+button{font:bold 13px Arial,"Malgun Gothic";padding:6px 9px;border:1px solid #888;background:#fff;border-radius:4px;cursor:pointer}
+button.on{background:#222;color:#fff;border-color:#222}
+#left{position:fixed;left:6px;bottom:6px;width:300px;max-width:calc(100vw - 12px);display:flex;flex-direction:column;gap:6px;z-index:3}
+#ctl{background:rgba(255,255,255,.94);border:1px solid #bbb;border-radius:6px;padding:8px;font-size:12.5px;z-index:3}
+#ctl button{font-size:12px;padding:3px 6px;margin:1px 0}
+#ctl label{display:inline-flex;align-items:center;gap:3px;margin:2px 8px 2px 0}
+#ctl input[type=range]{width:100%}
+h4{margin:2px 0 4px;font-size:13px}
+#ctlh{cursor:pointer}
+#ctl.min .body{display:none}
+#info{position:fixed;right:6px;top:86px;width:330px;max-width:calc(100vw - 12px);max-height:calc(100vh - 140px);overflow:auto;background:rgba(255,255,255,.95);border:1px solid #bbb;border-radius:6px;padding:8px 10px;font-size:12.5px;line-height:1.45;z-index:2}
+#info p{margin:6px 0}
+#info table{border-collapse:collapse;width:100%;font-size:12px;margin:4px 0}
+#info td,#info th{border-top:1px solid #ddd;padding:3px 4px;text-align:left;vertical-align:top}
+#mode{position:fixed;left:6px;top:86px;max-width:calc(100vw - 362px);background:rgba(255,255,255,.95);border:1px solid #bbb;border-radius:6px;padding:6px 10px;font-size:13px;line-height:1.45;z-index:2}
+#mode .p{color:#c62828;font-weight:bold}#mode .m{color:#111;font-weight:bold}
+#elec{background:rgba(255,255,255,.96);border:1px solid #bbb;border-radius:6px;padding:8px 10px;font-size:12.5px;line-height:1.45;z-index:3}
+#elec div.r{display:flex;gap:6px;align-items:flex-start;border-top:1px solid #ddd;padding:3px 0}
+#elec i{flex:0 0 14px;height:5px;border-radius:3px;margin-top:6px}
+#br{position:fixed;right:6px;bottom:6px;display:flex;gap:6px;z-index:3}
+#br button.eon{background:#f4511e;color:#fff;border-color:#f4511e}
+.hide{display:none!important}
+@media (max-width:900px){#info{top:auto!important;bottom:46px;max-height:30vh}#mode{max-width:calc(100vw - 12px)}#left{bottom:46px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
-<div id="bar"><b>bypass V2 측정 지그</b>
-<button data-s="0" class="on">조립한 모습</button><button data-s="1">분해</button><button data-s="2">핀과 기판만</button><button data-s="3">밑에서 본 전극</button>
-<span style="font-size:13px;color:#666">끌기 = 돌리기 · 휠 = 확대 · 오른쪽 끌기 = 옮기기</span></div>
-<div id="note"></div>
+<canvas id="c"></canvas>
+<div id="top"><span class="t">bypass V2 지그</span><span class="s">측정</span><span id="modes"></span>
+<span class="s">보는 방향</span><button data-view="iso">기본</button><button data-view="top">위 (유리 쪽)</button><button data-view="bot">밑에서 본 전극</button></div>
+<div id="mode"></div>
+<div id="left"><div id="elec" class="hide"></div>
+<div id="ctl"><h4 id="ctlh">보기 ▾</h4><div class="body">
+  <div>분해 <input id="ex" type="range" min="0" max="1" step="0.01" value="0"></div>
+  <label><input id="sec" type="checkbox"> 단면</label>
+  <div id="secw" class="hide">단면 위치 (앞 → 뒤) <input id="secv" type="range" min="-12" max="37" step="0.1" value="23.2"></div>
+  <div id="layers"></div>
+</div></div></div>
+<div id="info"></div>
+<div id="br"><button id="eb">전기 경로 · Electrical paths</button><button id="ib">설명 숨기기</button></div>
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {STLLoader} from 'three/addons/loaders/STLLoader.js';
 const B = /*DATA*/{};
 const L = /*LABELS*/{};
-const COL = {pcb:0x2e7d4f, terms:0xc9a227, switch:0x555b66, pins:0xd9a520, body:0xb9c0c9, ag:0xe8eaee, tco:0x6fb7d9, glass:0xbfe3f2, aperture:0x8d949e, lid:0x4a4f5a, screws:0x9aa0a8};
-const EXPL = {pcb:-16, terms:-16, switch:-16, pins:-8, body:0, ag:14, tco:14, glass:14, aperture:24, lid:34, screws:44};
-const SHOW = [
- k => true,
- k => true,
- k => !['body','lid','screws','aperture'].includes(k),
- k => ['pins','ag','tco','glass'].includes(k)];
-const NOTE = [
- '조립한 모습. 빛은 위에서 들어옴. 기판은 유리가 위, 막이 아래로 가게 포켓에 넣고, 그 위에 aperture 판(Ø3 구멍 4개)과 뚜껑(창 21 × 21 mm)을 얹어 나사 4개로 누름. 앞쪽 PCB에 단자 5개(N0 · N1 · N2 · N3 · B)와 BP 토글 스위치(B–N3 연결). 몸체 · 뚜껑 · PCB 크기와 핀 길이는 임시로 잡은 값이고, 핀 · aperture 자리만 V2 발주안 좌표 그대로임.',
- '분해. 아래부터 PCB(단자 · 토글) → 스프링 핀 5개 → 몸체(포켓, 핀 구멍 5개, 셀 자리는 0.5 mm 파여 있어 막이 바닥에 안 닿음) → 기판(2.2 t) → aperture 판(0.2 t, 왼쪽 아래 모서리가 잘린 쪽이 방향 표시) → 뚜껑 → 나사.',
- '핀과 기판만. 위(유리 쪽)에서 보면 도면과 좌우가 반대. 스프링 핀 5개가 밑에서 Ag 패드를 누름: 위쪽 줄 N0 · N1 · N2, 왼쪽 유리 띠에 N3 · B. PIN1 = N0–N1, PIN2 = N1–N2, PIN3 = N2–N3, NIP = B–N2. 토글을 닫으면 B와 N3가 이어져 NIP가 PIN3에 병렬로 붙음.',
- '밑에서 본 전극. 돌려서 아래에서 보면 발주 도면(막 쪽에서 본 그림)과 같은 방향. 은색 = Ag 조각 5개, 하늘색 = 투명전극 띠 3개, 노란 점 = 핀이 닿는 자리.'];
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf4f5f7);
-const cam = new THREE.PerspectiveCamera(35, innerWidth/innerHeight, 1, 3000); cam.up.set(0,0,1);
-const ren = new THREE.WebGLRenderer({antialias:true}); ren.setPixelRatio(devicePixelRatio); ren.setSize(innerWidth, innerHeight); document.body.appendChild(ren.domElement);
-const ctl = new OrbitControls(cam, ren.domElement);
-function view(px,py,pz,tz){ const k = Math.max(1, 1.25/(innerWidth/innerHeight)); ctl.target.set(12.5,6,tz); cam.position.set(12.5+px*k, 6+py*k, tz+pz*k); ctl.update(); }
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a0, 1.1));
-const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(-60,-80,120); scene.add(dl);
-const dl2 = new THREE.DirectionalLight(0xffffff, 0.7); dl2.position.set(80,60,-90); scene.add(dl2);
+const NODES = ['N0','N1','N2','N3','B'];
+const NCOL = {N0:0xe53935, N1:0xfb8c00, N2:0x2e9d4e, N3:0x1e73d8, B:0x8e24aa};
+const hex = c => '#'+c.toString(16).padStart(6,'0');
+// 부품 → 묶음(보기 칸), 색, 분해 거리
+const GROUP = {pcb:'pcb', post_metal:'front', switch:'front', lever:'front', body:'body', tco:'glass', glass:'glass', aperture:'ap', tape:'ap', lid:'lid', screws:'lid'};
+const COL = {pcb:0x1f7a45, post_metal:0xc8ccd2, switch:0x33373d, lever:0xd0d3d8, body:0x2b2d31, tco:0x6fb7d9, glass:0xbfe3f2, aperture:0xa9afb8, tape:0x0c0c0c, lid:0x17181b, screws:0x8f959d};
+const EXPL = {pcb:-18, front:-18, pins:-9, body:0, glass:14, ap:24, lid:36};
+const LAYERS = [['pcb','PCB'],['front','단자 · 토글'],['pins','핀'],['body','몸체'],['glass','기판 · 전극'],['ap','aperture 판'],['lid','뚜껑 · 나사'],['lab','이름표']];
+for (const n of NODES) { GROUP['pin_'+n]='pins'; GROUP['ag_'+n]='glass'; GROUP['cap_'+n]='front'; COL['pin_'+n]=0xd9a520; COL['ag_'+n]=0xe3e6ea; COL['cap_'+n]=NCOL[n]; }
+// 측정 방법 (00_현황.md §4-1 표)
+const MODES = [
+ {id:'all',  name:'전체', plus:null, minus:null, bp:false, cells:[], txt:'단자 5개(N0 · N1 · N2 · N3 · B)와 BP 토글. 위 단추에서 측정 방법을 고르면 리드를 꽂을 단자와 토글 위치가 표시됨.'},
+ {id:'p1',   name:'PIN1', plus:'N0', minus:'N1', bp:false, cells:['PIN1'], txt:'PIN1 효율'},
+ {id:'p2',   name:'PIN2', plus:'N1', minus:'N2', bp:false, cells:['PIN2'], txt:'PIN2 효율'},
+ {id:'p3',   name:'PIN3', plus:'N2', minus:'N3', bp:false, cells:['PIN3'], txt:'PIN3 효율 (NIP는 떨어져 있음)'},
+ {id:'nip',  name:'NIP',  plus:'B',  minus:'N2', bp:false, cells:['NIP'],  txt:'NIP 효율. NIP는 위 Ag(B)가 (+)'},
+ {id:'pair', name:'PIN3 + NIP', plus:'N2', minus:'N3', bp:true, cells:['PIN3','NIP'], txt:'bypass(NIP)를 붙였을 때 PIN3의 손실'},
+ {id:'str',  name:'스트링', plus:'N0', minus:'N3', bp:false, cells:['PIN1','PIN2','PIN3'], txt:'직렬 3셀 J-V (BP를 닫고 한 번 더 재서 비교)'},
+ {id:'shade',name:'가림 시험', plus:'N0', minus:'N3', bp:true, cells:['PIN1','PIN2'], shade:true, txt:'PIN3 구멍을 검은 테이프로 막고 스트링 전류가 유지되는지, V(N2–N3)이 −1 V 근처에서 멈추는지 봄. BP 닫힘을 먼저, 열림은 마지막에(PIN3가 상할 수 있음)'}];
+
+const canvas = document.getElementById('c');
+const ren = new THREE.WebGLRenderer({canvas, antialias:true}); ren.setPixelRatio(devicePixelRatio); ren.setSize(innerWidth, innerHeight);
+ren.localClippingEnabled = true; ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xeef0f2);
+const cam = new THREE.PerspectiveCamera(32, innerWidth/innerHeight, 1, 3000); cam.up.set(0,0,1);
+const ctl = new OrbitControls(cam, canvas);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9098a8, 1.25));
+const dl = new THREE.DirectionalLight(0xffffff, 1.9); dl.position.set(-50,-90,140); dl.castShadow = true;
+dl.shadow.mapSize.set(2048,2048); Object.assign(dl.shadow.camera, {left:-90,right:90,top:90,bottom:-90,near:10,far:400}); dl.shadow.bias = -0.0005; scene.add(dl);
+const dl2 = new THREE.DirectionalLight(0xffffff, 0.7); dl2.position.set(90,60,-100); scene.add(dl2);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600,600), new THREE.ShadowMaterial({opacity:0.16})); ground.receiveShadow = true; scene.add(ground);
+
 const loader = new STLLoader(); const M = {};
 for (const k in B) {
-  const bin = Uint8Array.from(atob(B[k]), c => c.charCodeAt(0)).buffer;
-  const g = loader.parse(bin); g.computeVertexNormals();
-  const metal = ['pins','terms','ag','aperture','screws'].includes(k);
-  const mat = new THREE.MeshStandardMaterial({color: COL[k], metalness: metal ? 0.6 : 0.05, roughness: metal ? 0.4 : 0.75, flatShading: true, side: THREE.DoubleSide});
-  if (k === 'glass') { mat.transparent = true; mat.opacity = 0.22; mat.depthWrite = false; }
-  if (k === 'tco') { mat.transparent = true; mat.opacity = 0.55; mat.depthWrite = false; }
-  M[k] = new THREE.Mesh(g, mat); scene.add(M[k]);
+  const g = loader.parse(Uint8Array.from(atob(B[k]), c => c.charCodeAt(0)).buffer); g.computeVertexNormals();
+  const metal = /^(pin_|ag_|post_metal|lever|aperture|screws)/.test(k);
+  const mat = new THREE.MeshStandardMaterial({color:COL[k], metalness: metal ? 0.65 : 0.05, roughness: metal ? 0.38 : (k==='body'||k==='lid' ? 0.6 : 0.75), flatShading:true, side:THREE.DoubleSide});
+  if (k === 'glass') Object.assign(mat, {transparent:true, opacity:0.22, depthWrite:false});
+  if (k === 'tco') Object.assign(mat, {transparent:true, opacity:0.5, depthWrite:false});
+  const m = new THREE.Mesh(g, mat); m.castShadow = !['glass','tco'].includes(k); m.receiveShadow = true; m.userData.base = new THREE.Vector3();
+  M[k] = m; scene.add(m);
 }
-function label(text, color){
-  const c = document.createElement('canvas'); const x = c.getContext('2d'); const f = 44;
-  x.font = 'bold '+f+'px "Malgun Gothic",sans-serif'; const w = Math.ceil(x.measureText(text).width)+24; c.width = w; c.height = f+20;
-  x.font = 'bold '+f+'px "Malgun Gothic",sans-serif'; x.fillStyle = '#ffffffe6'; x.fillRect(0,0,w,c.height);
+M.lever.userData.base.set(...L.pivot);
+
+// 이름표
+function sprite(text, color, h){
+  const c = document.createElement('canvas'), x = c.getContext('2d'), f = 44, font = 'bold '+f+'px Arial,"Malgun Gothic",sans-serif';
+  x.font = font; const w = Math.ceil(x.measureText(text).width)+24; c.width = w; c.height = f+20;
+  x.font = font; x.fillStyle = 'rgba(255,255,255,.92)'; x.fillRect(0,0,w,c.height); x.strokeStyle = color; x.lineWidth = 4; x.strokeRect(2,2,w-4,c.height-4);
   x.fillStyle = color; x.textBaseline = 'middle'; x.fillText(text, 12, c.height/2+2);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: new THREE.CanvasTexture(c), depthTest:false}));
-  s.scale.set(w/c.height*2.6, 2.6, 1); s.renderOrder = 10; scene.add(s); return s;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), depthTest:false})); s.scale.set(w/c.height*h, h, 1); s.renderOrder = 10; scene.add(s); return s;
 }
-const LAB = [];  // {s, pos, part, steps}
-for (const k in L.terms) LAB.push({s:label(k,'#8a6500'), pos:[L.terms[k][0], L.terms[k][1], -L.floor+11.5], part:'terms', steps:[0,1,2]});
-LAB.push({s:label('BP 토글 (B–N3)','#333'), pos:[L.sw[0], L.sw[1]-9, -L.floor+9], part:'switch', steps:[0,1,2]});
-for (const k in L.cells) LAB.push({s:label(k, k==='NIP' ? '#b03030' : '#1f4f9f'), pos:[L.cells[k][0], L.cells[k][1], 2.2+3.2], part:'glass', steps:[0,1,2]});
-for (const k in L.pins) LAB.push({s:label(k,'#8a6500'), pos:[L.pins[k][0] + (k==='N3'||k==='B' ? -3.5 : 0), L.pins[k][1] + (k==='N3'||k==='B' ? 0 : 3.2), 0], part:'glass', steps:[2]});
-for (const k in L.pins) LAB.push({s:label(k,'#8a6500'), pos:[L.pins[k][0] + (k==='N3'||k==='B' ? -3.5 : 0), L.pins[k][1] + (k==='N3'||k==='B' ? 0 : 3.2), -1.5], part:'glass', steps:[3]});
-for (const k in L.cells) LAB.push({s:label(k, k==='NIP' ? '#b03030' : '#1f4f9f'), pos:[L.cells[k][0], L.cells[k][1], -1.5], part:'glass', steps:[3]});
-function step(s){
-  for (const k in M) { M[k].visible = SHOW[s](k); M[k].position.z = s === 1 ? EXPL[k] : 0; }
-  for (const l of LAB) { l.s.visible = l.steps.includes(s); l.s.position.set(l.pos[0], l.pos[1], l.pos[2] + (s === 1 ? EXPL[l.part] : 0)); }
-  if (s === 0) view(-70,-105,85,0); if (s === 1) view(-110,-165,95,12); if (s === 2) view(-45,-80,75,0); if (s === 3) view(0,8,-85,0);
-  document.getElementById('note').textContent = NOTE[s];
-  document.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.s === s));
+const LAB = [];
+for (const n of NODES) LAB.push({s:sprite(n, hex(NCOL[n]), 3.0), pos:[L.terms[n][0], L.terms[n][1], -L.floor+16], g:'front', kind:'post', n});
+const bpLab = {s:null, pos:[L.sw[0], L.sw[1]-10.5, -L.floor+5], g:'front', kind:'bp'}; LAB.push(bpLab);
+const bpS = {open:sprite('BP 열림','#555',2.6), closed:sprite('BP 닫힘 (B–N3)','#1b8a3a',2.6)};
+for (const k in L.cells) LAB.push({s:sprite(k, k==='NIP' ? '#b03030' : '#1f4f9f', 2.4), pos:[L.cells[k][0], L.cells[k][1]+2.6, L.top+3.2], g:'glass', kind:'cell', n:k});
+for (const n of NODES) { const side = n==='N3'||n==='B'; LAB.push({s:sprite(n, hex(NCOL[n]), 2.0), pos:[L.pins[n][0]+(side?-3.6:0), L.pins[n][1]+(side?0:3.0), -1.2], g:'pins', kind:'pin', n}); }
+const PM = {}; // 리드 표시 (+ / −)
+PM.plus = sprite('(+) 리드','#c62828',3.0); PM.minus = sprite('(−) 리드','#111',3.0);
+
+// PCB 배선 (전기 경로)
+const TR = {};
+function trace(pts, color){
+  const grp = new THREE.Group(); const mat = new THREE.MeshBasicMaterial({color, transparent:true}); const z = -L.floor+0.25;
+  for (let i=0;i<pts.length;i++) {
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.75,0.75,0.5,20), mat); d.rotation.x = Math.PI/2; d.position.set(pts[i][0],pts[i][1],z); grp.add(d);
+    if (i) { const a = pts[i-1], b = pts[i], len = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      const s = new THREE.Mesh(new THREE.BoxGeometry(len,1.1,0.5), mat); s.position.set((a[0]+b[0])/2,(a[1]+b[1])/2,z); s.rotation.z = Math.atan2(b[1]-a[1], b[0]-a[0]); grp.add(s); }
+  }
+  grp.userData.mat = mat; grp.renderOrder = 5; scene.add(grp); return grp;
 }
-document.querySelectorAll('button').forEach(b => b.onclick = () => step(+b.dataset.s));
-step(+(new URLSearchParams(location.search).get('s') || 0));
-addEventListener('resize', () => { cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
+for (const k in L.traces) TR[k] = trace(L.traces[k], k.startsWith('BP') ? 0x1b8a3a : NCOL[k]);
+
+// 상태
+const st = {mode:0, ex:0, elec:false, sec:false, on:{}}; for (const [k] of LAYERS) st.on[k] = true;
+const clip = new THREE.Plane(new THREE.Vector3(0,1,0), -23.2);
+function apply(){
+  const md = MODES[st.mode], t = st.ex;
+  for (const k in M) { const g = GROUP[k]; M[k].visible = st.on[g]; M[k].position.copy(M[k].userData.base); M[k].position.z += EXPL[g]*t; }
+  M.screws.position.z += 10*t;
+  M.tape.visible = st.on.ap && !!md.shade; M.tape.position.z = EXPL.ap*t;
+  M.lever.rotation.y = md.bp ? 0.42 : -0.42;
+  // 단자 손잡이 색
+  for (const n of NODES) { const c = M['cap_'+n].material; c.color.setHex(md.plus === null ? NCOL[n] : n === md.plus ? 0xd32f2f : n === md.minus ? 0x15161a : 0xb8bcc2); }
+  // 전기 경로: 몸체를 비치게
+  for (const k of ['body','lid']) { const m = M[k].material; m.transparent = st.elec; m.opacity = st.elec ? 0.16 : 1; m.depthWrite = !st.elec; M[k].castShadow = !st.elec; }
+  for (const n of NODES) { const act = md.plus === null || n === md.plus || n === md.minus || (md.bp && (n === 'B' || n === 'N3'));
+    M['ag_'+n].material.color.setHex(st.elec ? NCOL[n] : 0xe3e6ea); M['pin_'+n].material.color.setHex(st.elec ? NCOL[n] : 0xd9a520);
+    TR[n].visible = st.elec && st.on.pcb; TR[n].userData.mat.opacity = act ? 1 : 0.25; TR[n].position.z = EXPL.pcb*t; }
+  for (const k of ['BP_B','BP_N3']) { TR[k].visible = st.elec && st.on.pcb; TR[k].userData.mat.color.setHex(md.bp ? 0x1b8a3a : 0x9aa0a8); TR[k].userData.mat.opacity = md.bp ? 1 : 0.5; TR[k].position.z = EXPL.pcb*t; }
+  // 이름표
+  bpS.open.visible = bpS.closed.visible = false; bpLab.s = md.bp ? bpS.closed : bpS.open;
+  for (const l of LAB) {
+    let v = st.on.lab && st.on[l.g];
+    if (l.kind === 'pin') v = v && (!st.on.body || st.elec || t > 0.3);
+    if (l.kind === 'cell') { l.s.material.opacity = md.cells.length && !md.cells.includes(l.n) ? 0.3 : 1; }
+    if (st.sec && l.pos[1] < -clip.constant) v = false;
+    l.s.visible = v; l.s.position.set(l.pos[0], l.pos[1], l.pos[2] + EXPL[l.g]*t);
+  }
+  for (const [key, n] of [['plus', md.plus], ['minus', md.minus]]) { const s = PM[key]; s.visible = !!n && st.on.lab && st.on.front && !st.sec; if (n) s.position.set(L.terms[n][0], L.terms[n][1], -L.floor+20 + EXPL.front*t); }
+  ground.position.z = -L.floor - 1.7 + EXPL.pcb*t;
+  { const cp = st.sec ? [clip] : []; for (const k in M) { M[k].material.clippingPlanes = cp; M[k].material.clipShadows = true; } for (const k in TR) TR[k].userData.mat.clippingPlanes = cp; }
+  // 글
+  const lead = md.plus ? `<span class="p">(+) ${md.plus}</span> · <span class="m">(−) ${md.minus}</span> · BP ${md.bp ? '<b style="color:#1b8a3a">닫힘</b>' : '열림'} — ` : '';
+  document.getElementById('mode').innerHTML = `<b>${md.name}</b>　${lead}${md.txt}`;
+  document.querySelectorAll('#modes button').forEach((b,i) => b.classList.toggle('on', i === st.mode));
+  document.getElementById('elec').classList.toggle('hide', !st.elec); document.getElementById('eb').classList.toggle('eon', st.elec);
+}
+function view(v){
+  const k = Math.max(1, 1.3/(innerWidth/innerHeight)); const tz = -2 + (st.ex > 0.3 ? 8 : 0);
+  const P = {iso:[-88,-132,104], top:[0,-6,190], bot:[0,8,-110]}[v]; const ty = v === 'iso' ? 2 : 12.5;
+  ctl.target.set(12.5, ty, v === 'iso' ? tz : 0); cam.position.set(12.5+P[0]*k, ty+P[1]*k, ctl.target.z+P[2]*k); ctl.update();
+}
+// 조작
+const ms = document.getElementById('modes');
+MODES.forEach((m,i) => { const b = document.createElement('button'); b.textContent = m.name; b.style.marginRight = '4px'; b.onclick = () => { st.mode = i; apply(); }; ms.appendChild(b); });
+const ly = document.getElementById('layers');
+for (const [k, name] of LAYERS) { const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" checked data-k="${k}"> ${name}`; ly.appendChild(l); }
+function setLayers(on){ ly.querySelectorAll('input').forEach(i => { i.checked = st.on[i.dataset.k] = on.includes(i.dataset.k) || on === '*'; }); }
+ly.onchange = e => { st.on[e.target.dataset.k] = e.target.checked; apply(); };
+document.getElementById('ex').oninput = e => { st.ex = +e.target.value; apply(); };
+document.getElementById('sec').onchange = e => { st.sec = e.target.checked; document.getElementById('secw').classList.toggle('hide', !st.sec); apply(); };
+document.getElementById('secv').oninput = e => { clip.constant = -(+e.target.value); apply(); };
+document.getElementById('ctlh').onclick = () => document.getElementById('ctl').classList.toggle('min');
+document.getElementById('eb').onclick = () => { st.elec = !st.elec; apply(); };
+document.getElementById('ib').onclick = e => { const h = document.getElementById('info').classList.toggle('hide'); e.target.textContent = h ? '설명 보기' : '설명 숨기기'; layout(); };
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+  if (b.dataset.view === 'bot') setLayers(['pins','glass','lab']); else setLayers('*');
+  apply(); view(b.dataset.view); });
+
+document.getElementById('elec').innerHTML = '<h4>전기 경로 · Electrical paths</h4><div style="color:#555">Ag 패드 → 스프링 핀 → PCB 배선 → 단자. 배선 모양은 설명용으로 그린 것(실제 PCB 배선 아님).</div>' +
+ [['N0','PIN1의 투명전극(S1 띠). 스트링 (+)'],['N1','PIN1의 Ag = PIN2의 투명전극(S2 띠)'],['N2','PIN2의 Ag = PIN3 · NIP가 같이 쓰는 투명전극(S3 띠)'],['N3','PIN3의 Ag. 스트링 (−)'],['B','NIP의 Ag']]
+ .map(([n,d]) => `<div class="r"><i style="background:${hex(NCOL[n])}"></i><span><b>${n}</b> ${d}</span></div>`).join('') +
+ '<div class="r"><i style="background:#1b8a3a"></i><span><b>BP 토글</b> 닫으면 B와 N3가 이어져 NIP가 PIN3에 반대 방향 병렬로 붙음(초록). 열면 회색.</span></div>';
+document.getElementById('info').innerHTML = `
+<h4>bypass V2 — 25 mm 한 기판 측정 지그 (개념 모델)</h4>
+<p><b>구조</b>: 아래부터 PCB(단자 5개 + BP 토글) → 스프링 핀 5개 → 몸체(포켓 25.2 × 25.2, 셀 자리는 0.5 파여 있어 막이 바닥에 안 닿음) → 기판 25 × 25 × 2.2 t(유리가 위, 막이 아래) → aperture 판 0.2 t(Ø3 × 4) → 뚜껑(창 21 × 21) → 나사 4개.</p>
+<p><b>기판</b>: 세로 투명전극 띠 3개에 PIN 3개가 직렬, 세 번째 띠에 PIN3와 NIP가 같이 있음. 마디 5개(N0 · N1 · N2 · N3 · B)마다 핀 하나.</p>
+<table><tr><th>측정</th><th>(+)</th><th>(−)</th><th>BP</th></tr>
+<tr><td>PIN1 / PIN2 / PIN3</td><td>N0 / N1 / N2</td><td>N1 / N2 / N3</td><td>열림</td></tr>
+<tr><td>NIP</td><td>B</td><td>N2</td><td>열림</td></tr>
+<tr><td>PIN3 + NIP</td><td>N2</td><td>N3</td><td>닫힘</td></tr>
+<tr><td>스트링</td><td>N0</td><td>N3</td><td>열림 / 닫힘</td></tr>
+<tr><td>가림 시험</td><td>N0</td><td>N3</td><td>닫힘 ↔ 열림</td></tr></table>
+<p><b>빛</b>: 위(유리 쪽)에서 들어옴. 측정 면적은 aperture 구멍 하나 0.0708 cm². 위에서 보면 발주 도면(막 쪽에서 본 그림)과 좌우가 반대이고, "밑에서 본 전극"이 도면과 같은 방향.</p>
+<p><b>핀 자리</b> (위에서 본 u, v / mm): N0 (21.1, 23.2) · N1 (13.3, 23.2) · N2 (6.0, 23.2) · N3 (1.4, 15.5) · B (1.4, 7.1). 도면 좌표로는 x = 25 − u. 핀에서 Ag 조각 가장자리까지 1.1–1.4.</p>
+<p><b>상태</b>: 설계 검토용 개념 모델, 실물 0회. 핀 · aperture · 전극 좌표만 V2 발주안 값이고, <b>몸체 · 뚜껑 · PCB 크기(50 × 50), 바닥 두께 6, 핀 길이, 단자 · 토글 모양, PCB 배선은 임시로 잡은 값</b>(실제 지그 몸체 치수 아님).</p>`;
+
+const q = new URLSearchParams(location.search);
+st.mode = Math.max(0, MODES.findIndex(m => m.id === q.get('m'))); st.ex = +(q.get('x') || 0); document.getElementById('ex').value = st.ex; st.elec = q.get('e') === '1';
+if (q.get('sec')) { st.sec = true; document.getElementById('sec').checked = true; document.getElementById('secw').classList.remove('hide'); }
+if (q.get('v') === 'bot') setLayers(['pins','glass','lab']);
+apply(); view(q.get('v') || 'iso');
+function layout(){
+  const h = document.getElementById('top').offsetHeight + 6, info = document.getElementById('info');
+  document.getElementById('mode').style.top = h+'px'; info.style.top = h+'px';
+  const dx = (!info.classList.contains('hide') && innerWidth > 900) ? 150 : 0;   // 설명 창만큼 그림을 왼쪽으로
+  cam.aspect = innerWidth/innerHeight; cam.setViewOffset(innerWidth, innerHeight, dx, 0, innerWidth, innerHeight); cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight);
+}
+layout(); addEventListener('resize', layout);
 (function loop(){ requestAnimationFrame(loop); ren.render(scene, cam); })();
 </script></body></html>

@@ -50,8 +50,18 @@ SCREWS = [(-7.5, -7.5), (32.5, -7.5), (-7.5, 32.5), (32.5, 32.5)]
 PCB_T = 1.6
 PCB_V0 = -34.5                # PCB는 앞쪽(-v)으로 22 mm 더 나옴: 단자 5개 + 토글
 TERM_V = -24.5
-TERM_U = {'N0': 26.0, 'N1': 18.0, 'N2': 10.0, 'N3': 2.0, 'B': -6.0}
-SW_UV = (33.5, -24.5)
+TERM_U = {'N0': 32.5, 'N1': 24.0, 'N2': 15.5, 'N3': 7.0, 'B': -8.5}
+SW_UV = (-0.5, -24.5)         # BP 토글은 자기가 잇는 두 단자(B, N3) 사이
+# PCB 배선 (그림용 경로. 실제 KiCad 배선 아님)
+TRACES = {
+ 'N0': [(21.1, 23.2), (35.0, 23.2), (35.0, -14.0), (32.5, -14.0), (32.5, TERM_V)],
+ 'N1': [(13.3, 23.2), (13.3, -12.0), (24.0, -12.0), (24.0, TERM_V)],
+ 'N2': [(6.0, 23.2), (6.0, 19.0), (9.5, 19.0), (9.5, -16.0), (15.5, -16.0), (15.5, TERM_V)],
+ 'N3': [(1.4, 15.5), (4.0, 15.5), (4.0, -18.0), (7.0, -18.0), (7.0, TERM_V)],
+ 'B':  [(1.4, 7.1), (-8.5, 7.1), (-8.5, TERM_V)],
+ 'BP_B':  [(-8.5, TERM_V), (-8.5, -32.0), (-2.0, -32.0), (-2.0, -28.0)],
+ 'BP_N3': [(7.0, TERM_V), (7.0, -32.0), (1.0, -32.0), (1.0, -28.0)],
+}
 
 def circle(u, v, r, n=48):
     return Point(u, v).buffer(r, resolution=n // 4)
@@ -100,33 +110,38 @@ glass = trimesh.creation.box(extents=[S, S, T_GLASS])
 glass.apply_translation([S / 2, S / 2, T_GLASS / 2])
 
 tco = trimesh.util.concatenate(sum([extrude(box(U(x1), 0, U(x0), S), 0.03, 0.06) for x0, x1 in TCO_X], []))
-ag = trimesh.util.concatenate(sum([extrude(Polygon([(U(x), y) for x, y in pts]), 0.0, 0.03)
-                                   for pts in AG_XY.values()], []))
+ag = {k: trimesh.util.concatenate(extrude(Polygon([(U(x), y) for x, y in pts]), 0.0, 0.03))
+      for k, pts in AG_XY.items()}
 
-pins = trimesh.util.concatenate(
-    [cyl(u, v, 0.55, -FLOOR, -0.9) for u, v in PINS.values()] +
-    [cyl(u, v, 0.30, -0.9, 0.0) for u, v in PINS.values()])
+def pin_mesh(u, v):
+    return trimesh.util.concatenate([cyl(u, v, 0.55, -FLOOR, -0.9), cyl(u, v, 0.30, -0.9, 0.0)])
+pin = {k: pin_mesh(u, v) for k, (u, v) in PINS.items()}
 
 pcb_out = box(B0, PCB_V0, B1, B1).difference(screw_holes)
 pcb = union(extrude(pcb_out, -FLOOR - PCB_T, -FLOOR))
 
 zt = -FLOOR
-terms = trimesh.util.concatenate(
-    [cyl(u, TERM_V, 2.6, zt, zt + 1.5) for u in TERM_U.values()] +
-    [cyl(u, TERM_V, 2.0, zt + 1.5, zt + 9.0) for u in TERM_U.values()])
+# 바인딩 포스트: 금속 받침 + 색 손잡이
+post_metal = trimesh.util.concatenate(
+    [cyl(u, TERM_V, 3.0, zt, zt + 1.6, 6) for u in TERM_U.values()] +
+    [cyl(u, TERM_V, 1.6, zt + 1.6, zt + 12.5) for u in TERM_U.values()])
+cap = {k: trimesh.util.concatenate([cyl(u, TERM_V, 3.4, zt + 2.4, zt + 9.0, 40),
+                                    cyl(u, TERM_V, 2.6, zt + 9.0, zt + 10.6, 40)])
+       for k, u in TERM_U.items()}
 
 sw_box = trimesh.creation.box(extents=[7.0, 12.0, 7.0])
 sw_box.apply_translation([SW_UV[0], SW_UV[1], zt + 3.5])
-lever = trimesh.creation.cylinder(radius=1.3, height=9.0, sections=24)
-lever.apply_translation([0, 0, 4.5])
-lever.apply_transform(trimesh.transformations.rotation_matrix(np.radians(-20), [1, 0, 0]))
-lever.apply_translation([SW_UV[0], SW_UV[1], zt + 7.0])
-switch = trimesh.util.concatenate([sw_box, cyl(SW_UV[0], SW_UV[1], 2.4, zt + 7.0, zt + 9.0), lever])
+switch = trimesh.util.concatenate([sw_box, cyl(SW_UV[0], SW_UV[1], 2.4, zt + 7.0, zt + 9.0)])
+LEVER_PIVOT = [SW_UV[0], SW_UV[1], zt + 8.0]
+lever = trimesh.util.concatenate([cyl(0, 0, 1.1, 0.0, 8.5, 24), cyl(0, 0, 1.5, 6.5, 9.5, 24)])  # 원점 = 회전축
 
 screws = trimesh.util.concatenate([cyl(u, v, 2.75, TOP + 3.0, TOP + 5.5) for u, v in SCREWS])
+tape = cyl(APERT['PIN3'][0], APERT['PIN3'][1], 2.4, TOP, TOP + 0.12, 40)   # 가림 시험용 검은 테이프
 
-PARTS = {'pcb': pcb, 'terms': terms, 'switch': switch, 'pins': pins, 'body': body,
-         'ag': ag, 'tco': tco, 'glass': glass, 'aperture': aperture, 'lid': lid, 'screws': screws}
+PARTS = {'pcb': pcb, 'post_metal': post_metal, 'switch': switch, 'lever': lever, 'body': body,
+         'tco': tco, 'glass': glass, 'aperture': aperture, 'tape': tape, 'lid': lid, 'screws': screws}
+for k in PINS:
+    PARTS['pin_' + k] = pin[k]; PARTS['ag_' + k] = ag[k]; PARTS['cap_' + k] = cap[k]
 
 # ---------- 점검 ----------
 for k in ('body', 'lid', 'aperture', 'pcb'):
@@ -141,10 +156,11 @@ for k, (u, v) in APERT.items():
     print(f'aperture {k}: u={u:5.1f} v={v:5.1f}  뚜껑 창 안={lid_win.contains(circle(u, v, 1.5))}')
 
 # ---------- 저장 ----------
+lever_asm = lever.copy(); lever_asm.apply_translation(LEVER_PIVOT)
 STL_OUT = {'bypass_jig_body.stl': body, 'bypass_jig_lid.stl': lid,
            'bypass_jig_aperture_plate.stl': aperture, 'bypass_jig_pcb_outline.stl': pcb,
            'bypass_jig_assembly.stl': trimesh.util.concatenate(
-               [PARTS[k] for k in ('pcb', 'terms', 'switch', 'pins', 'body', 'glass', 'aperture', 'lid', 'screws')])}
+               [PARTS[k] for k in PARTS if k not in ('tape', 'lever', 'tco') and not k.startswith('ag_')] + [lever_asm])}
 for name, m in STL_OUT.items():
     m.export(os.path.join(HERE, name))
 
@@ -155,7 +171,7 @@ data = {k: b64(m) for k, m in PARTS.items()}
 labels = {'pins': {k: [u, v] for k, (u, v) in PINS.items()},
           'cells': {k: [u, v] for k, (u, v) in APERT.items()},
           'terms': {k: [u, TERM_V] for k, u in TERM_U.items()},
-          'sw': list(SW_UV), 'top': TOP, 'floor': FLOOR}
+          'sw': list(SW_UV), 'pivot': LEVER_PIVOT, 'top': TOP, 'floor': FLOOR, 'traces': TRACES}
 with open(os.path.join(HERE, 'viewer_template.html'), encoding='utf-8') as f:
     html = f.read()
 html = html.replace('/*DATA*/{}', json.dumps(data)).replace('/*LABELS*/{}', json.dumps(labels))

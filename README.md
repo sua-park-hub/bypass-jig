@@ -2,7 +2,7 @@
 
 25 × 25 mm 기판(2.2 t) 한 장을 재는 지그. 스프링 핀 5개(N0 · N1 · N2 · N3 · B) + 단자 5개 + BP 토글 스위치(B–N3).
 
-- `index.html` : 3D 보기 (조립 / 분해 / 핀과 기판만 / 밑에서 본 전극). 인터넷이 연결된 브라우저에서 열면 됨
+- `index.html` : 3D 보기. 측정 방법 단추(PIN1 · PIN2 · PIN3 · NIP · PIN3 + NIP · 스트링 · 가림 시험)를 누르면 리드를 꽂을 단자와 BP 토글 위치가 표시됨. 분해 슬라이더, 단면, 부품별 켜고 끄기, 전기 경로 보기. 인터넷이 연결된 브라우저에서 열면 됨
 - `bypass_jig_assembly.stl` : 전체 조립 모습
 - `bypass_jig_body.stl`, `bypass_jig_lid.stl`, `bypass_jig_aperture_plate.stl`, `bypass_jig_pcb_outline.stl` : 부품별
 - `build_jig.py`, `viewer_template.html` : 위 파일을 만드는 스크립트 (치수는 스크립트 맨 위)
